@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.TinyCharacterController.Components.Utility;
@@ -263,7 +264,7 @@ namespace Unity.TinyCharacterController.Utility
         /// </summary>
         private void CalculateLineHit()
         {
-            var lineData = new NativeArray<(Vector3, float)>(_detectorPositions.Length, Allocator.Temp);
+            var lineData = new NativeArray<LineData>(_detectorPositions.Length, Allocator.Temp);
             var hits = ArrayPool<RaycastHit>.Shared.Rent(HitCapacity);
 
             try
@@ -273,8 +274,8 @@ namespace Unity.TinyCharacterController.Utility
 
                 for (var sphereIndex = 0; sphereIndex < _detectorPositions.Length; sphereIndex++)
                 {
-                    var distance = lineData[sphereIndex].Item2;
-                    var direction = lineData[sphereIndex].Item1;
+                    var distance = lineData[sphereIndex].Distance;
+                    var direction = lineData[sphereIndex].Direction;
 
                     // Skip processing if no movement has occurred.
                     if (Mathf.Approximately(0, distance))
@@ -306,7 +307,7 @@ namespace Unity.TinyCharacterController.Utility
         /// <param name="positions">List of current frame positions.</param>
         /// <param name="prePositions">List of previous frame positions.</param>
         [BurstCompile]
-        private static void CalculateLineData(ref NativeArray<(Vector3, float)> data, in NativeArray<Vector3> positions,
+        private static void CalculateLineData(ref NativeArray<LineData> data, in NativeArray<Vector3> positions,
             in NativeArray<Vector3> prePositions)
         {
             for (var i = 0; i < positions.Length; i++)
@@ -314,10 +315,10 @@ namespace Unity.TinyCharacterController.Utility
                 var direction = positions[i] - prePositions[i];
                 var distance = direction.magnitude;
 
-                data[i] = new ValueTuple<Vector3, float>
+                data[i] = new LineData
                 {
-                    Item1 = direction,
-                    Item2 = distance
+                    Direction = direction,
+                    Distance = distance
                 };
             }
         }
@@ -344,6 +345,13 @@ namespace Unity.TinyCharacterController.Utility
             using var worldPositions = new NativeArray<Vector3>(_detectorPositions.Length, Allocator.Temp);
             _transform.TransformVectors(_offsets, worldPositions);
             CalculateNewPositions(ref _currentPositions, in worldPositions, _transform.position);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LineData
+        {
+            public Vector3 Direction;
+            public float Distance;
         }
 
         /// <summary>
